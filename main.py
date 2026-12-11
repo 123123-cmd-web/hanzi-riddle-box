@@ -10,12 +10,43 @@
 启动：uvicorn main:app --reload
 """
 
+from contextlib import asynccontextmanager
+from datetime import datetime, timezone
+
 from fastapi import FastAPI
 from errors import register_error_handlers, register_middleware
 
+import db_models  # noqa: F401  必须留着，否则 Base 不知道有哪些表
+from db import Base, SessionLocal, engine
+from db_models import Puzzle
 from routers import ai, auth, favorites, puzzles
 
-app = FastAPI(title="汉字谜盒", version="0.4.0")
+
+def init_db() -> None:
+    """建表；如果库是空的，塞三条初始谜题。"""
+    Base.metadata.create_all(engine)
+    db = SessionLocal()
+    try:
+        if db.query(Puzzle).count() == 0:
+            now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            for word, diff in [("雨", "hard"), ("梦", "easy"), ("灯", "normal")]:
+                db.add(Puzzle(
+                    word=word, difficulty=diff, hint_count=1,
+                    answer=None, hint=None,
+                    created_at=now, updated_at=now,
+                ))
+            db.commit()
+    finally:
+        db.close()
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="汉字谜盒", version="0.4.0", lifespan=lifespan)
 register_error_handlers(app)
 register_middleware(app)
 app.include_router(ai.router)
