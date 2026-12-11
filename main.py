@@ -14,7 +14,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 
 from fastapi import FastAPI
-from errors import register_error_handlers, register_middleware
+from errors import UTF8JSONResponse, register_error_handlers, register_middleware
 
 import db_models  # noqa: F401  必须留着，否则 Base 不知道有哪些表
 from db import Base, SessionLocal, engine
@@ -46,7 +46,13 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="汉字谜盒", version="0.4.0", lifespan=lifespan)
+app = FastAPI(
+    title="汉字谜盒",
+    version="0.4.0",
+    lifespan=lifespan,
+    # 显式带 charset=utf-8，否则部分手机浏览器会把中文按 GBK 解码成乱码
+    default_response_class=UTF8JSONResponse,
+)
 register_error_handlers(app)
 register_middleware(app)
 app.include_router(ai.router)
