@@ -16,11 +16,17 @@ sys.path.insert(0, str(ROOT))
 from main import app
 from errors import register_error_handlers
 
-r = TestClient(app).get("/")
+# 加了前端页面之后：/ 返回 HTML 页面，JSON 门牌挪到了 /info
+r = TestClient(app).get("/info")
 data = r.json()
-print(f"   {r.status_code}  {data}")
+print(f"   /info  {r.status_code}  {data}")
 home_ok = (data.get("name") == "汉字谜盒 API"
            and "docs" in data and "endpoints" in data)
+
+page = TestClient(app).get("/")
+ctype = page.headers.get("content-type", "")
+print(f"   /      {page.status_code}  {ctype}")
+page_ok = page.status_code == 200 and "text/html" in ctype and "charset=utf-8" in ctype
 
 print("\n=== 2. requirements.txt ===")
 req = (ROOT / "requirements.txt").read_text(encoding="utf-8")
@@ -61,10 +67,20 @@ importlib.import_module("routers.ai")
 print("\n" + "=" * 60)
 print("核对清单")
 print("=" * 60)
-for title, ok in [
-    ("首页返回项目信息（不再是 Hello FastAPI）", home_ok),
+checks = [
+    ("/info 返回项目信息", home_ok),
+    ("/ 返回 HTML 游戏页面（含 charset）", page_ok),
     ("requirements.txt 九个包齐全", req_ok),
     (".env.example 三个键齐全", env_ok),
     ("无 key 时返回 503 + 中文提示 + 统一格式", no_key_ok),
-]:
+]
+for title, ok in checks:
     print(f"  [{'通过' if ok else '未通过'}] {title}")
+
+print("=" * 60)
+failed = [t for t, ok in checks if not ok]
+if failed:
+    print(f"未通过 {len(failed)} 项: {failed}")
+    sys.exit(1)
+print("全部通过")
+sys.exit(0)

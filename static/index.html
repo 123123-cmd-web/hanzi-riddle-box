@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>汉字谜盒 · 猜字</title>
+<style>
+  :root{
+    --paper:#f4efe4;
+    --card:#fffdf8;
+    --ink:#2b2b2b;
+    --ink-soft:#6b6459;
+    --line:#e2d9c6;
+    --red:#b8342c;
+    --green:#3d7a4f;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;min-height:100vh;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:"Noto Serif SC","Songti SC",SimSun,"Microsoft YaHei",serif;
+    display:flex;flex-direction:column;align-items:center;
+    padding:32px 18px 60px;
+  }
+  header{text-align:center;margin-bottom:26px;}
+  h1{
+    margin:0;font-size:30px;letter-spacing:8px;font-weight:600;
+    text-indent:8px; /* 抵消最后一个字多出的字距，视觉居中 */
+  }
+  .sub{margin:8px 0 0;font-size:13px;color:var(--ink-soft);letter-spacing:2px;}
+
+  .card{
+    width:100%;max-width:560px;
+    background:var(--card);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:30px 26px 26px;
+    box-shadow:0 2px 20px rgba(80,66,42,.07);
+  }
+
+  .meta{
+    display:flex;justify-content:space-between;
+    font-size:12px;color:var(--ink-soft);letter-spacing:1px;
+    margin-bottom:20px;
+  }
+
+  .riddle{
+    margin:0;min-height:74px;
+    font-size:23px;line-height:1.75;letter-spacing:3px;
+    text-align:center;color:var(--ink);
+    display:flex;align-items:center;justify-content:center;
+    transition:opacity .25s;
+  }
+  .riddle.loading{color:var(--ink-soft);font-size:15px;letter-spacing:2px;}
+
+  .hint{
+    margin:16px 0 0;padding:12px 14px;
+    background:#f8f3e6;border-left:3px solid var(--red);
+    border-radius:6px;font-size:14px;line-height:1.7;color:var(--ink-soft);
+    letter-spacing:1px;
+  }
+  .hint[hidden]{display:none;}
+
+  .guess{
+    display:flex;gap:10px;margin-top:24px;
+  }
+  .guess input{
+    flex:1;min-width:0;
+    padding:13px 16px;font-size:16px;
+    font-family:inherit;letter-spacing:2px;
+    background:#fff;color:var(--ink);
+    border:1px solid var(--line);border-radius:9px;
+    outline:none;transition:border-color .2s;
+  }
+  .guess input:focus{border-color:var(--red);}
+  .guess input::placeholder{color:#b8ae9c;letter-spacing:1px;}
+
+  button{
+    font-family:inherit;font-size:14px;cursor:pointer;
+    border-radius:9px;border:1px solid var(--line);
+    background:#fff;color:var(--ink);
+    padding:13px 20px;letter-spacing:1px;
+    transition:all .18s;
+  }
+  button:hover{border-color:var(--red);color:var(--red);}
+  button:disabled{opacity:.5;cursor:not-allowed;}
+  button.primary{
+    background:var(--red);border-color:var(--red);color:#fff;
+  }
+  button.primary:hover{background:#9d2b24;border-color:#9d2b24;color:#fff;}
+
+  .feedback{
+    margin-top:18px;min-height:26px;
+    font-size:15px;text-align:center;letter-spacing:1px;
+    transition:opacity .2s;
+  }
+  .feedback.ok{color:var(--green);font-weight:600;}
+  .feedback.no{color:var(--ink-soft);}
+
+  .actions{
+    display:flex;gap:10px;margin-top:22px;
+    padding-top:20px;border-top:1px dashed var(--line);
+    flex-wrap:wrap;
+  }
+  .actions button{flex:1;}
+
+  .ai-box{display:flex;gap:8px;margin-top:12px;}
+  /* 关键：display:flex 会压过 hidden 属性的默认 display:none，必须显式补一条 */
+  .ai-box[hidden]{display:none;}
+  .ai-box input{
+    width:76px;text-align:center;
+    padding:11px 8px;font-size:15px;font-family:inherit;
+    background:#fff;border:1px solid var(--line);border-radius:9px;outline:none;
+  }
+  .ai-box input:focus{border-color:var(--red);}
+  .ai-box button{flex:1;}
+
+  footer{
+    margin-top:26px;font-size:12px;color:#a99f8d;letter-spacing:1px;
+    text-align:center;line-height:1.9;
+  }
+  footer a{color:var(--ink-soft);text-decoration:none;border-bottom:1px solid var(--line);}
+
+  .shake{animation:shake .32s;}
+  @keyframes shake{
+    0%,100%{transform:translateX(0);}
+    25%{transform:translateX(-6px);}
+    75%{transform:translateX(6px);}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>汉字谜盒</h1>
+  <p class="sub">看谜面 · 猜谜底</p>
+</header>
+
+<div class="card" id="card">
+  <div class="meta">
+    <span id="difficulty">—</span>
+    <span id="length">—</span>
+  </div>
+
+  <p class="riddle loading" id="riddle">正在取题…</p>
+
+  <p class="hint" id="hint" hidden></p>
+
+  <div class="guess">
+    <input id="guessInput" type="text" maxlength="10" placeholder="你猜是哪个字？" autocomplete="off">
+    <button class="primary" id="submitBtn">提交</button>
+  </div>
+
+  <div class="feedback" id="feedback"></div>
+
+  <div class="actions">
+    <button id="hintBtn">看提示</button>
+    <button id="nextBtn">换一题</button>
+    <button id="aiBtn">AI 出新题</button>
+  </div>
+
+  <div class="ai-box" id="aiBox" hidden>
+    <input id="aiWord" type="text" maxlength="1" placeholder="字">
+    <button id="aiGo">让 AI 现编一道</button>
+  </div>
+</div>
+
+<footer>
+  谜题由 DeepSeek 生成 · 后端 FastAPI<br>
+  <a href="/docs">查看接口文档</a>
+</footer>
+
+<script>
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const elRiddle = $("riddle");
+  const elHint = $("hint");
+  const elDiff = $("difficulty");
+  const elLen = $("length");
+  const elFeedback = $("feedback");
+  const elInput = $("guessInput");
+  const btnSubmit = $("submitBtn");
+  const btnHint = $("hintBtn");
+  const btnNext = $("nextBtn");
+  const btnAi = $("aiBtn");
+  const elAiBox = $("aiBox");
+  const elAiWord = $("aiWord");
+  const btnAiGo = $("aiGo");
+
+  const DIFF_NAME = { easy: "简单", normal: "中等", hard: "困难" };
+
+  let current = null;   // 当前题目 {id, riddle, hint, difficulty, length}
+  let solved = false;   // 是否已猜对
+
+  // ---------- 工具 ----------
+  function setFeedback(text, kind) {
+    elFeedback.textContent = text || "";
+    elFeedback.className = "feedback" + (kind ? " " + kind : "");
+  }
+
+  function render(puzzle) {
+    current = puzzle;
+    solved = false;
+    elRiddle.classList.remove("loading");
+    elRiddle.textContent = puzzle.riddle;
+    elDiff.textContent = "难度：" + (DIFF_NAME[puzzle.difficulty] || puzzle.difficulty);
+    elLen.textContent = "谜底 " + puzzle.length + " 字";
+    elHint.hidden = true;
+    elHint.textContent = puzzle.hint || "";
+    btnHint.textContent = "看提示";   // 换题后按钮文字要跟着复位
+    elInput.value = "";
+    elInput.disabled = false;
+    btnSubmit.disabled = false;
+    btnHint.disabled = !puzzle.hint;
+    setFeedback("");
+    elInput.focus();
+  }
+
+  function renderEmpty(msg) {
+    current = null;
+    elRiddle.classList.remove("loading");
+    elRiddle.textContent = msg;
+    elDiff.textContent = "—";
+    elLen.textContent = "—";
+    elHint.hidden = true;
+    elInput.disabled = true;
+    btnSubmit.disabled = true;
+    btnHint.disabled = true;
+    setFeedback("");
+  }
+
+  async function getJSON(url, options) {
+    const resp = await fetch(url, options);
+    let body = null;
+    try { body = await resp.json(); } catch (e) { /* 非 JSON 响应 */ }
+    if (!resp.ok) {
+      const msg = (body && (body.message || body.detail)) || ("请求失败（" + resp.status + "）");
+      throw new Error(typeof msg === "string" ? msg : JSON.stringify(msg));
+    }
+    return body;
+  }
+
+  // ---------- 换一题 ----------
+  async function loadRandom() {
+    elRiddle.classList.add("loading");
+    elRiddle.textContent = "正在取题…";
+    try {
+      const puzzle = await getJSON("/play/puzzle");
+      render(puzzle);
+    } catch (err) {
+      renderEmpty("暂时没有可玩的谜题：" + err.message);
+    }
+  }
+
+  // ---------- 提交猜测 ----------
+  async function submitGuess() {
+    if (!current || solved) return;
+    const guess = elInput.value.trim();
+    if (!guess) {
+      setFeedback("先写一个你猜的字", "no");
+      elInput.focus();
+      return;
+    }
+
+    btnSubmit.disabled = true;
+    try {
+      const res = await getJSON("/play/guess", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ puzzle_id: current.id, guess: guess })
+      });
+
+      if (res.correct) {
+        solved = true;
+        setFeedback("✓ " + res.message, "ok");
+        elInput.disabled = true;
+        btnSubmit.disabled = true;
+      } else {
+        setFeedback("✗ " + res.message, "no");
+        elInput.select();
+        btnSubmit.disabled = false;
+        $("card").classList.add("shake");
+        setTimeout(() => $("card").classList.remove("shake"), 340);
+      }
+    } catch (err) {
+      setFeedback(err.message, "no");
+      btnSubmit.disabled = false;
+    }
+  }
+
+  // ---------- AI 现编一道 ----------
+  async function aiGenerate() {
+    const word = elAiWord.value.trim();
+    if (!word) {
+      elAiWord.focus();
+      setFeedback("先写一个汉字，让 AI 围绕它编", "no");
+      return;
+    }
+
+    btnAiGo.disabled = true;
+    btnAiGo.textContent = "AI 正在想…";
+    elRiddle.classList.add("loading");
+    elRiddle.textContent = "AI 正在编谜语，大概等 3–10 秒…";
+
+    try {
+      // 第一步：让 AI 编题并存库，返回的是 id（响应里没有谜面）
+      const made = await getJSON("/ai/puzzle", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ word: word, difficulty: "normal" })
+      });
+      // 第二步：按 id 取"玩家视角"的题目，这时才拿到谜面
+      const puzzle = await getJSON("/play/puzzle/" + made.id);
+      render(puzzle);
+      setFeedback("AI 编好了一道新题", "ok");
+    } catch (err) {
+      renderEmpty("AI 出题失败：" + err.message);
+    } finally {
+      btnAiGo.disabled = false;
+      btnAiGo.textContent = "让 AI 现编一道";
+    }
+  }
+
+  // ---------- 事件绑定 ----------
+  btnSubmit.addEventListener("click", submitGuess);
+  elInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") submitGuess();
+  });
+
+  btnHint.addEventListener("click", () => {
+    elHint.hidden = !elHint.hidden;
+    btnHint.textContent = elHint.hidden ? "看提示" : "收起提示";
+  });
+
+  btnNext.addEventListener("click", () => {
+    loadRandom();   // 按钮文字由 render() 负责复位
+  });
+
+  btnAi.addEventListener("click", () => {
+    elAiBox.hidden = !elAiBox.hidden;
+    if (!elAiBox.hidden) elAiWord.focus();
+  });
+
+  btnAiGo.addEventListener("click", aiGenerate);
+  elAiWord.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") aiGenerate();
+  });
+
+  // ---------- 启动 ----------
+  loadRandom();
+})();
+</script>
+
+</body>
+</html>

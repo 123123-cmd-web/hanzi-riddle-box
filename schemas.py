@@ -99,3 +99,34 @@ class AIPuzzleResponse(BaseModel):
     difficulty: str
     hint: str | None = None
     created_at: str
+
+
+class PlayPuzzleResponse(BaseModel):
+    """出给玩家的一道题：只有谜面，绝不包含谜底 word。
+
+    注意这里不用 from_attributes：字段名要"翻译"一遍
+    （数据库的 answer 是谜面、word 是谜底，命名反直觉），
+    所以在路由里手动构造，顺便算出谜底字数。
+    """
+
+    id: int
+    riddle: str = Field(description="谜面")
+    hint: str | None = Field(default=None, description="提示，可能为空")
+    difficulty: str
+    length: int = Field(description="谜底字数，给玩家一个参照")
+
+
+class GuessRequest(BaseModel):
+    """玩家提交的猜测。"""
+
+    puzzle_id: int = Field(ge=1, description="题目编号")
+    guess: str = Field(min_length=1, max_length=10, description="你猜的答案")
+
+
+class GuessResponse(BaseModel):
+    """判题结果。猜对才把谜底交出来，猜错只给提示，不剧透。"""
+
+    correct: bool
+    message: str
+    answer: str | None = Field(default=None, description="谜底，只有猜对时才返回")
+    hint: str | None = Field(default=None, description="猜错时给的提示")
