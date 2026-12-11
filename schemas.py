@@ -78,3 +78,24 @@ class Token(BaseModel):
     """登录成功后返回的令牌。"""
     access_token: str
     token_type: str = "bearer"
+
+
+
+class AIPuzzleRequest(BaseModel):
+    """POST /ai/puzzle 的请求体：给一个汉字 + 难度，让 AI 编一道完整谜题。"""
+
+    word: str = Field(min_length=1, max_length=10, description="谜底汉字")
+    difficulty: Literal["easy", "normal", "hard"] = Field(
+        default="normal", description="难度，影响谜面隐晦程度"
+    )
+
+
+class AIPuzzleResponse(BaseModel):
+    """AI 编好并存库后的谜题。故意不返回 answer，防止把谜底剧透给玩家。"""
+
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    word: str
+    difficulty: str
+    hint: str | None = None
+    created_at: str
