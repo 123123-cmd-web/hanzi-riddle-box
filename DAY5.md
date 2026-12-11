@@ -15,11 +15,11 @@
 
 | 模块 | 目标 | 预计 | 状态 |
 | -- | -- | -- | -- |
-| A ⭐ | `POST /ai/puzzle`：AI 出完整谜题并自动存库 | 2.5 h | ☐ |
+| A ⭐ | `POST /ai/puzzle`：AI 出完整谜题并自动存库 | 2.5 h | ✅ 已完成 |
 | B | 收藏列表带上谜题内容（学 `joinedload`，治 N+1） | 1 h | ☐ |
-| C | Docker + 部署上线（别人能用网址访问） | 2 h | ☐ |
+| C | Docker + 部署上线（别人能用网址访问） | 2 h | ✅ 已完成（改用 Cloudflare 隧道） |
 | D | pytest 正式测试（手写脚本 → 40 个用例） | 2 h | ☐ |
-| E | 前端页面（一个能玩的最小页面） | 3 h | ☐ |
+| E | 前端页面（一个能玩的最小页面） | 3 h | ✅ 已完成 |
 
 **今天的主题是「从能用，到像个完整产品」。**
 
@@ -309,6 +309,31 @@ class FavoriteResponse(BaseModel):
 - 用 FastAPI 的 `StaticFiles` 把页面挂到 `/` 上
 
 **验收**：浏览器打开就能玩，输入一个汉字，AI 出谜题，点提示，能收藏。
+
+### ✅ 实际完成（2026-12-11）
+
+动手时发现原计划有个漏洞，改了方案：
+
+| 原计划 | 实际做法 | 为什么改 |
+| -- | -- | -- |
+| 出谜题调 `/ai/puzzle` | 随机题调 `/play/puzzle`；AI 题调 `/ai/puzzle` 拿 id，再调 `/play/puzzle/{id}` 拿谜面 | `/ai/puzzle` 的响应里压根没有谜面（`answer`/`word` 语义反了），而 `/puzzles` 会把谜底一起返回 |
+| 看提示调 `/ai/hint` | 直接用库里存的 `hint` 字段 | 提示早就存在数据库里了，没必要每次再花一次 AI 调用（还慢 3–10 秒） |
+| 收藏调 `/favorites` | **没做** | 收藏要求登录，页面得先有登录态。留到以后 |
+
+产出四个文件：
+
+- `routers/play.py` —— `GET /play/puzzle`（随机出题）、`GET /play/puzzle/{id}`（按 id 取）、`POST /play/guess`（判对错）
+- `static/index.html` —— 单文件页面，原生 JS，无框架无构建
+- `scripts/_test_play.py` —— 8 组共 26 项检查
+- `scripts/_fix_riddles.py` —— 给历史 5 条只有提示没有谜面的数据补谜面
+
+**关键设计：双视角隔离。** `/puzzles` 是管理视角（能看到谜底 `word`），`/play` 是玩家视角（只给谜面 `riddle`）。谜底比对在服务端 `POST /play/guess` 里做，前端从头到尾拿不到答案——这才是"猜谜"该有的样子。
+
+**顺手修的三个真 bug**：
+
+1. `init_db` 种数据时 `answer=None`，新环境建库后一道题都出不来 → 改成带谜面的 3 条
+2. `static/index.html` 里 `.ai-box{display:flex}` 压过了 `hidden` 属性的 `display:none`，导致 AI 输入框一直露在外面 → 补 `.ai-box[hidden]{display:none}`
+3. 另一个：`tests/_test_delivery.py` 从来没有 `sys.exit`，以前"通过"其实只是"没抛异常" → 补上退出码判断
 
 ---
 
